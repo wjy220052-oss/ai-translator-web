@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>在线翻译器</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background: #f5f7fb;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 1100px;
+            margin: 30px auto;
+            display: flex;
+            gap: 20px;
+        }
+
+        .main, .history {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+        }
+
+        .main {
+            flex: 2;
+        }
+
+        .history {
+            flex: 1;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        h1, h2 {
+            margin-top: 0;
+        }
+
+        textarea {
+            width: 100%;
+            height: 180px;
+            padding: 12px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            resize: vertical;
+            box-sizing: border-box;
+        }
+
+        select, button {
+            padding: 10px 14px;
+            font-size: 15px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            margin-top: 12px;
+        }
+
+        button {
+            cursor: pointer;
+            border: none;
+            background: #2563eb;
+            color: white;
+            margin-left: 10px;
+        }
+
+        button:hover {
+            opacity: 0.92;
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f0f9ff;
+            border-radius: 8px;
+            min-height: 80px;
+            white-space: pre-wrap;
+        }
+
+        .error {
+            color: red;
+            margin-top: 10px;
+        }
+
+        .history-item {
+            border-bottom: 1px solid #eee;
+            padding: 12px 0;
+        }
+
+        .history-item:last-child {
+            border-bottom: none;
+        }
+
+        .meta {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 6px;
+        }
+
+        .label {
+            font-weight: bold;
+        }
+
+        .actions {
+            margin-top: 10px;
+        }
+
+        .clear-btn {
+            background: #d71e1e;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="main">
+            <h1>在线翻译器</h1>
+
+            <textarea id="text" placeholder="请输入要翻译的内容..."></textarea>
+
+            <div>
+                <select id="target_lang">
+                    {% for code, name in languages.items() %}
+                    <option value="{{ code }}">{{ name }}</option>
+                    {% endfor %}
+                </select>
+
+                <button onclick="translateText()">翻译</button>
+            </div>
+
+            <div id="error" class="error"></div>
+
+            <h2>翻译结果</h2>
+            <div id="result" class="result"></div>
+        </div>
+
+        <div class="history">
+            <h2>历史记录</h2>
+            <div class="actions">
+                <button class="clear-btn" onclick="clearHistory()">清空历史</button>
+            </div>
+            <div id="history-list">
+                {% for item in history %}
+                <div class="history-item">
+                    <div class="meta">{{ item.time }} | 目标语言：{{ item.target_language }}</div>
+                    <div><span class="label">原文：</span>{{ item.source_text }}</div>
+                    <div><span class="label">译文：</span>{{ item.translated_text }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function translateText() {
+            const text = document.getElementById("text").value.trim();
+            const targetLang = document.getElementById("target_lang").value;
+            const resultDiv = document.getElementById("result");
+            const errorDiv = document.getElementById("error");
+
+            errorDiv.textContent = "";
+            resultDiv.textContent = "正在翻译中，请稍等...";
+
+            try {
+                const response = await fetch("/translate", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        text: text,
+                        target_lang: targetLang
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    resultDiv.textContent = data.translated_text;
+                    loadHistory();
+                } else {
+                    resultDiv.textContent = "";
+                    errorDiv.textContent = data.error;
+                }
+            } catch (error) {
+                resultDiv.textContent = "";
+                errorDiv.textContent = "请求失败，请检查后端是否启动";
+            }
+        }
+
+        async function loadHistory() {
+            const historyList = document.getElementById("history-list");
+            const response = await fetch("/history");
+            const data = await response.json();
+
+            historyList.innerHTML = "";
+
+            data.forEach(item => {
+                const div = document.createElement("div");
+                div.className = "history-item";
+                div.innerHTML = `
+                    <div class="meta">${item.time} | 目标语言：${item.target_language}</div>
+                    <div><span class="label">原文：</span>${item.source_text}</div>
+                    <div><span class="label">译文：</span>${item.translated_text}</div>
+                `;
+                historyList.appendChild(div);
+            });
+        }
+
+        async function clearHistory() {
+            await fetch("/clear_history", {
+                method: "POST"
+            });
+            loadHistory();
+        }
+    </script>
+</body>
+</html>
